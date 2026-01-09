@@ -1,0 +1,89 @@
+--- a/src/esp/gfx/cuda_helpers/helper_cuda.h
++++ b/src/esp/gfx/cuda_helpers/helper_cuda.h
+@@
+-#include <helper_string.h>
++#include <helper_string.h>
++#include <cuda_runtime_api.h>
++
++// --- CUDA 13+ removed some fields from cudaDeviceProp.
++// Provide attribute-based fallbacks while keeping older CUDA working.
++#ifndef cudaDevAttrComputeMode
++#define cudaDevAttrComputeMode 5
++#endif
++
++inline int getComputeMode(int dev) {
++  int v = 0;
++#if defined(CUDART_VERSION) && (CUDART_VERSION >= 13000)
++  checkCudaErrors(cudaDeviceGetAttribute(&v, cudaDevAttrComputeMode, dev));
++#else
++  cudaDeviceProp p{};
++  checkCudaErrors(cudaGetDeviceProperties(&p, dev));
++  v = p.computeMode;
++#endif
++  return v;
++}
++
++inline int getClockRateKHz(int dev) {
++  int v = 0;
++#if defined(CUDART_VERSION) && (CUDART_VERSION >= 13000)
++  // Same units (kHz) as the old deviceProp.clockRate
++  checkCudaErrors(cudaDeviceGetAttribute(&v, cudaDevAttrClockRate, dev));
++#else
++  cudaDeviceProp p{};
++  checkCudaErrors(cudaGetDeviceProperties(&p, dev));
++  v = p.clockRate;
++#endif
++  return v;
++}
+@@
+ inline int gpuDeviceInit(int devID) {
+@@
+-  cudaDeviceProp deviceProp;
+-  checkCudaErrors(cudaGetDeviceProperties(&deviceProp, devID));
+-
+-  if (deviceProp.computeMode == cudaComputeModeProhibited) {
++  cudaDeviceProp deviceProp;
++  checkCudaErrors(cudaGetDeviceProperties(&deviceProp, devID));
++
++  if (getComputeMode(devID) == cudaComputeModeProhibited) {
+     fprintf(stderr,
+             "Error: device is running in <Compute Mode Prohibited>, no threads "
+             "can use ::cudaSetDevice().\n");
+     return -1;
+   }
+@@
+ inline int gpuGetMaxGflopsDeviceId() {
+@@
+-    // If this GPU is not running on Compute Mode prohibited, then we can add it
+-    // to the list
+-    if (deviceProp.computeMode != cudaComputeModeProhibited) {
++    // If this GPU is not running on Compute Mode prohibited, then we can add it
++    // to the list
++    if (getComputeMode(current_device) != cudaComputeModeProhibited) {
+       if (deviceProp.major > 0 && deviceProp.major < 9999) {
+         best_SM_arch = MAX(best_SM_arch, deviceProp.major);
+       }
+     } else {
+       devices_prohibited++;
+@@
+-    // If this GPU is not running on Compute Mode prohibited, then we can add it
+-    // to the list
+-    if (deviceProp.computeMode != cudaComputeModeProhibited) {
++    // If this GPU is not running on Compute Mode prohibited, then we can add it
++    // to the list
++    if (getComputeMode(current_device) != cudaComputeModeProhibited) {
+       if (deviceProp.major == 9999 && deviceProp.minor == 9999) {
+         sm_per_multiproc = 1;
+       } else {
+         sm_per_multiproc =
+             _ConvertSMVer2Cores(deviceProp.major, deviceProp.minor);
+       }
+-
+-      unsigned long long compute_perf =
+-          (unsigned long long)deviceProp.multiProcessorCount *
+-          sm_per_multiproc * deviceProp.clockRate;
++      const int clockRate = getClockRateKHz(current_device);
++      unsigned long long compute_perf =
++          (unsigned long long)deviceProp.multiProcessorCount *
++          sm_per_multiproc * clockRate;
+

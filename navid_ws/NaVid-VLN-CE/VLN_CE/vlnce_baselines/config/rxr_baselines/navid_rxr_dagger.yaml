@@ -1,0 +1,35 @@
+# 基础任务配置路径
+BASE_TASK_CONFIG_PATH: VLN_CE/habitat_extensions/config/dagger_task_navid_rxr.yaml
+
+# GPU 资源配置
+SIMULATOR_GPU_IDS: [0]
+TORCH_GPU_ID: 0
+NUM_ENVIRONMENTS: 1
+
+# 训练/数据生成参数
+IL:
+  epochs: 0  # 设为 0，因为我们只生成数据，不在此阶段训练模型
+  batch_size: 1
+  use_iw: True
+  inflection_weight_coef: 3.2
+  
+  DAGGER:
+    iterations: 1
+    update_size: 10000  # 预期采集的 Episode 总数，可根据需要调整
+    p: 1.0             # 100% 专家引导，生成纯净轨迹
+    preload_lmdb_features: False
+    lmdb_features_dir: data/expert_data_collection  # 结果输出目录
+    lmdb_commit_frequency: 10
+    # 专家传感器 ID，需与任务配置中的一致
+    expert_policy_sensor_uuid: shortest_path_sensor
+
+EVAL:
+  USE_CKPT_CONFIG: False
+  SPLIT: train          # 修改为 train 以采集训练集数据
+  EPISODE_COUNT: 50     # -1 表示处理该 Split 下的所有 Episode
+  IDENTIFICATION: rxr_data_gen
+  EARLY_STOP_ROTATION: 25
+  EARLY_STOP_STEPS: 500
+
+MODEL:
+  policy_name: navid # 确保与 run.py 中的逻辑匹配
